@@ -1,15 +1,16 @@
 #!/usr/bin/env python
 """
-Look up user credentials from JB-Aliases.ods and generate environment scripts.
+Look up user credentials from a spreadsheet and generate environment scripts.
 
 Usage:
-    python create-set-environment.py <ODS_FILE> [username]       # Look up user data
-    python create-set-environment.py <ODS_FILE> [username] -g    # Generate environment script
-    python create-set-environment.py <ODS_FILE> [username] -g --template custom.ps1
-    python create-set-environment.py <ODS_FILE> -g               # Use JB_USER, generate script
+    python create-set-environment.py <SHEET_FILE> [username]       # Look up user data
+    python create-set-environment.py <SHEET_FILE> [username] -g    # Generate environment script
+    python create-set-environment.py <SHEET_FILE> [username] -g --template custom.ps1
+    python create-set-environment.py <SHEET_FILE> -g               # Use JB_USER, generate script
 """
 
 import argparse
+import posixpath
 import zipfile
 import xml.etree.ElementTree as ET
 import re
@@ -20,6 +21,12 @@ NS = {
     'table': 'urn:oasis:names:tc:opendocument:xmlns:table:1.0',
     'text': 'urn:oasis:names:tc:opendocument:xmlns:text:1.0',
     'office': 'urn:oasis:names:tc:opendocument:xmlns:office:1.0'
+}
+
+XLSX_NS = {
+    'main': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main',
+    'office_rel': 'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
+    'package_rel': 'http://schemas.openxmlformats.org/package/2006/relationships',
 }
 
 TEMPLATE_FILE = './Set-Environment-templ.ps1'
@@ -151,6 +158,90 @@ def read_ods(filepath):
     return sheets
 
 
+def read_xlsx(filepath):
+    """Read an XLSX file and return sheet data."""
+    sheets = []
+
+    with zipfile.ZipFile(filepath, 'r') as z:
+        workbook = ET.fromstring(z.read('xl/workbook.xml'))
+        relationships = ET.fromstring(z.read('xl/_rels/workbook.xml.rels'))
+        relationship_targets = {
+            relationship.get('Id'): relationship.get('Target')
+            for relationship in relationships.findall('package_rel:Relationship', XLSX_NS)
+        }
+
+        shared_strings = []
+        if 'xl/sharedStrings.xml' in z.namelist():
+            shared_string_root = ET.fromstring(z.read('xl/sharedStrings.xml'))
+            shared_strings = [
+                ''.join(text.text or '' for text in item.findall('.//main:t', XLSX_NS))
+                for item in shared_string_root.findall('main:si', XLSX_NS)
+            ]
+
+        for sheet in workbook.findall('main:sheets/main:sheet', XLSX_NS):
+            relationship_id = sheet.get(f"{{{XLSX_NS['office_rel']}}}id")
+            target = relationship_targets[relationship_id]
+            if target.startswith('/'):
+                worksheet_path = target.lstrip('/')
+            else:
+                worksheet_path = posixpath.normpath(posixpath.join('xl', target))
+            worksheet = ET.fromstring(z.read(worksheet_path))
+            rows = []
+
+            for row_element in worksheet.findall('main:sheetData/main:row', XLSX_NS):
+                row_number = int(row_element.get('r', len(rows) + 1))
+                while len(rows) < row_number - 1:
+                    rows.append([])
+
+                cells = []
+                for cell in row_element.findall('main:c', XLSX_NS):
+                    cell_reference = cell.get('r', '')
+                    column_reference = re.match(r'[A-Z]+', cell_reference)
+                    if column_reference:
+                        column_number = 0
+                        for letter in column_reference.group():
+                            column_number = column_number * 26 + ord(letter) - ord('A') + 1
+                        while len(cells) < column_number - 1:
+                            cells.append('')
+                    else:
+                        column_number = len(cells) + 1
+
+                    cell_type = cell.get('t')
+                    if cell_type == 'inlineStr':
+                        value = ''.join(
+                            text.text or '' for text in cell.findall('.//main:t', XLSX_NS)
+                        )
+                    else:
+                        value_element = cell.find('main:v', XLSX_NS)
+                        value = value_element.text if value_element is not None else ''
+                        if cell_type == 's' and value:
+                            value = shared_strings[int(value)]
+
+                    if len(cells) < column_number:
+                        cells.append(value)
+                    else:
+                        cells[column_number - 1] = value
+
+                rows.append(cells)
+
+            sheets.append({
+                'name': sheet.get('name'),
+                'rows': rows
+            })
+
+    return sheets
+
+
+def read_spreadsheet(filepath):
+    """Read an ODS or XLSX file and return sheet data."""
+    extension = os.path.splitext(filepath)[1].lower()
+    if extension == '.ods':
+        return read_ods(filepath)
+    if extension == '.xlsx':
+        return read_xlsx(filepath)
+    raise ValueError(f"Unsupported spreadsheet format: {extension or '(no extension)'}")
+
+
 def infer_sheet_name(header):
     """Infer sheet name from header row."""
     for cell in header:
@@ -163,9 +254,9 @@ def infer_sheet_name(header):
     return "(unnamed)"
 
 
-def find_user_info(ods_file, username):
+def find_user_info(spreadsheet_file, username):
     """Look up username in all sheets and return matching rows."""
-    sheets = read_ods(ods_file)
+    sheets = read_spreadsheet(spreadsheet_file)
 
     results = []
     for sheet in sheets:
@@ -207,9 +298,9 @@ def format_results(results):
     return "\n".join(output)
 
 
-def extract_user_data(ods_file, username, user_data):
+def extract_user_data(spreadsheet_file, username, user_data):
     """Extract all data for a username from all sheets."""
-    sheets = read_ods(ods_file)
+    sheets = read_spreadsheet(spreadsheet_file)
 
     for sheet in sheets:
         rows = sheet['rows']
@@ -251,8 +342,8 @@ def update_env_variables(user_data):
                 replaced = True
     return user_data
 
-def generate_env_script(ods_file, template, output_file, username):
-    """Generate an environment script from template and ODS data."""
+def generate_env_script(spreadsheet_file, template, output_file, username):
+    """Generate an environment script from template and spreadsheet data."""
 
     data = DEFAULT_DATA.copy()
     data['JB_USER'] = username
@@ -265,7 +356,7 @@ def generate_env_script(ods_file, template, output_file, username):
 
     data = update_env_variables(data)
 
-    data = extract_user_data(ods_file, username, data)
+    data = extract_user_data(spreadsheet_file, username, data)
 
     result = template
 
@@ -293,9 +384,9 @@ def main(argv=None):
         description="Look up user credentials possibly generate an environment script."
     )
     parser.add_argument(
-        'ods_file',
-        metavar='ODS_FILE',
-        help="ODS file to read."
+        'spreadsheet_file',
+        metavar='SHEET_FILE',
+        help="ODS or XLSX file to read."
     )
     parser.add_argument(
         'username',
@@ -325,7 +416,7 @@ def main(argv=None):
         if args.template:
             with open(args.template, encoding='utf-8') as template_file:
                 template = template_file.read()
-        user_data = generate_env_script(args.ods_file, template, output_file, username)
+        user_data = generate_env_script(args.spreadsheet_file, template, output_file, username)
         print(f"Generated {output_file}")
 
         print(f"\nExtracted data for {username}:")
@@ -337,7 +428,7 @@ def main(argv=None):
         print(f"Looking up: {username}")
         print()
 
-        results = find_user_info(args.ods_file, username)
+        results = find_user_info(args.spreadsheet_file, username)
         print(format_results(results))
 
 
