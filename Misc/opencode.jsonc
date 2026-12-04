@@ -1,0 +1,97 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "providers": {
+    "local llama jacky": {
+      "name": "Jacky Lab Llama.cpp",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "http://{env:LLAMA_CPP_SERVER_IP}:{env:LLAMA_CPP_SERVER_PORT}/v1",
+        "apiKey": "{env:LLAMA_CPP_SERVER_API_KEY}"
+      },
+      "models": {
+        "{env:LLAMA_CPP_SERVER_MODEL}": {
+          "name": "{env:LLAMA_CPP_SERVER_MODEL}"
+        }
+      }
+    }
+  },
+  "mcp": {
+    "servers": {
+      "context7": {
+        "type": "remote",
+        "url": "https://mcp.context7.com/mcp"
+      },
+
+      "github": {
+        "type": "remote",
+        "url": "https://api.githubcopilot.com/mcp/",
+        "oauth": false,
+        "headers": {
+          "Authorization": "Bearer {env:GITHUB_TOKEN}"
+        }
+      },
+
+      "playwright": {
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "@playwright/mcp"
+        ]
+      },
+
+      "blender": {
+        "type": "local",
+        "command": [
+          "uvx",
+          "blender-mcp"
+        ]
+      },
+
+      "bluesky": {
+        "type": "local",
+        "command": ["npx", "-y", "@semihberkay/bluesky-mcp"],
+        "enabled": true,
+        "environment": {
+          "BLUESKY_IDENTIFIER": "{env:BLUESKY_IDENTIFIER}",
+          "BLUESKY_PASSWORD": "{env:BLUESKY_PASSWORD}"
+        }
+      },
+
+      "mastodon": {
+        "type": "local",
+        "command": ["npx", "-y", "@thenavidm/mastodon-mcp-cli"],
+        "enabled": true,
+        "environment": {
+          "MASTODON_URL": "https://mastodon.social",
+          "MASTODON_ACCESS_TOKEN": "{env:MASTODON_ACCESS_TOKEN}",
+          "MASTODON_HANDLE": "{env:MASTODON_HANDLE}"
+        }
+      },
+
+      "linear": {
+        "type": "remote",
+        "url": "https://mcp.linear.app/mcp",
+        "enabled": true,
+        "headers": {
+          "Authorization": "Bearer {env:LINEAR_API_KEY}"
+        }
+      },
+
+      "nostr": {
+        "type": "local",
+        "command": ["npx", "-y", "nostr-mcp"],
+        "enabled": true,
+        "environment": {
+          "SERVER_MODE": "stdio",
+          "NOSTR_RELAYS": "wss://relay.damus.io,wss://relay.primal.net,wss://nos.lol",
+          "NOSTR_NSEC_KEY": "{env:NOSTR_NSEC_KEY}"
+        }
+      }
+    }
+  },
+  "skills": [],
+  "commands": {},
+  "instructions": [],
+  "references": {}
+}
