@@ -55,6 +55,15 @@ $Variables = @(
     ,@('LLAMA_CPP_SERVER_API_KEY',  'dummy')
     ,@('LLAMA_CPP_SERVER_CTX_SIZE', 'dummy')
     ,@('LLAMA_CPP_SERVER_MODEL',    'dummy')
+    ,@('LLAMA_CPP_SERVER_MODEL',    'dummy')
+    ,@('LLAMA_CPP_SERVER_MODEL',    'dummy')
+    #,@('LLAMA_CPP_SERVER_MODEL',    'DavidAU/Qwen3.8-27B-TURBO-Fable-Cold-Fusion-735-882-Heretic-Uncensored-NEO-CODER-MAX-MTP-GGUF:Q4_K_M')
+    #,@('LLAMA_CPP_SERVER_MODEL',    'openbmb/MiniCPM5-15B-A2.5B-GGUF:Q8_0')
+    #,@('LLAMA_CPP_SERVER_MODEL',    'Abiray/MiniCPM5-2B-heretic-abliterated-GGUF:Q8_0')
+    #,@('LLAMA_CPP_SERVER_MODEL',    'Abiray/MiniCPM5-2B-heretic-abliterated-GGUF:Q8_0')
+
+    ,@('LLAMA_CPP_SERVER_MODEL',    'dummy')
+    1            
 )
 
 $Delete = $args -contains '--delete'
