@@ -370,7 +370,7 @@ def generate_env_script(spreadsheet_file, template, output_file, username):
     result = template
 
     for var_name, value in data.items():
-        pattern = rf"(@\('{re.escape(var_name)}',\s*')[^']*('\s*\))"
+        pattern = rf"[^#]\s*(@\('{re.escape(var_name)}',\s*')[^']*('\s*\))"
         print(f"Replacing {var_name} with {value} in template... pattern: {pattern}")
         result = re.sub(
             pattern,
