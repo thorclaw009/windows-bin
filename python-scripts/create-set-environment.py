@@ -84,6 +84,27 @@ if ($Delete) {
             [Environment]::SetEnvironmentVariable($name, $value, 'User')
         }
     }
+
+    $env:LLAMA_CACHE = [string](($Variables | Where-Object { $_[0] -eq 'LLAMA_CACHE' } | Select-Object -First 1)[1])
+    if (-not (Test-Path -LiteralPath $env:LLAMA_CACHE -PathType Container)) {
+        throw "LLAMA_CACHE directory not found: $env:LLAMA_CACHE"
+    }
+
+    $ModelIdentifiers = @(
+        Get-ChildItem -LiteralPath $env:LLAMA_CACHE -Directory -Filter 'models--*' -ErrorAction Stop |
+            ForEach-Object {
+                if ($_.Name -match '^models--(?<owner>[^/]+)--(?<repo>.+)$') {
+                    "$($Matches.owner)/$($Matches.repo)"
+                }
+            } |
+            Sort-Object -Unique
+    )
+    $ModelList = [string]::Join(',', $ModelIdentifiers) 
+    Set-Item -Path "Env:LLM_MODELS" -Value $ModelList -ErrorAction Stop
+   
+    if ($Global) {
+        [Environment]::SetEnvironmentVariable('LLM_MODELS', $ModelList, 'User')
+    }
 }
 """
 
