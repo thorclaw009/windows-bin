@@ -32,6 +32,7 @@ XLSX_NS = {
 TEMPLATE_FILE = './Set-Environment-templ.ps1'
 
 TEMPLATE_WINDOWS="""
+
 $user = [System.IO.Path]::GetFileNameWithoutExtension($PSCommandPath) -replace '^.*-', ''
 $env:JB_USER = $user
 
@@ -46,24 +47,18 @@ $Variables = @(
     ,@('LINEAR_API_KEY',            'dummy')
     ,@('NOSTR_PUBLIC_KEY',          'dummy')
     ,@('NOSTR_NSEC_KEY',            'dummy')
-    ,@('NOSTR_RELAYS',              'dummy')
+    ,@('NOSTR_RELAYS',              'wss://relay.damus.io,wss://relay.primal.net,wss://nos.lol')
     ,@('HF_TOKEN',                  'dummy')
     ,@('LLAMA_CACHE',               'dummy')
+    ,@('FLM_MODEL_PATH',            'dummy')
     ,@('HF_HOME',                   'dummy')
-    ,@('LLAMA_CPP_SERVER_IP',       'dummy')
-    ,@('LLAMA_CPP_SERVER_PORT',     'dummy')
-    ,@('LLAMA_CPP_SERVER_API_KEY',  'dummy')
-    ,@('LLAMA_CPP_SERVER_CTX_SIZE', 'dummy')
-    ,@('LLAMA_CPP_SERVER_MODEL',    'dummy')
-    ,@('LLAMA_CPP_SERVER_MODEL',    'dummy')
-    ,@('LLAMA_CPP_SERVER_MODEL',    'dummy')
-    #,@('LLAMA_CPP_SERVER_MODEL',    'DavidAU/Qwen3.8-27B-TURBO-Fable-Cold-Fusion-735-882-Heretic-Uncensored-NEO-CODER-MAX-MTP-GGUF:Q4_K_M')
-    #,@('LLAMA_CPP_SERVER_MODEL',    'openbmb/MiniCPM5-15B-A2.5B-GGUF:Q8_0')
-    #,@('LLAMA_CPP_SERVER_MODEL',    'Abiray/MiniCPM5-2B-heretic-abliterated-GGUF:Q8_0')
-    #,@('LLAMA_CPP_SERVER_MODEL',    'Abiray/MiniCPM5-2B-heretic-abliterated-GGUF:Q8_0')
-
-    ,@('LLAMA_CPP_SERVER_MODEL',    'dummy')
-    1            
+    ,@('LLAMA_CPP_SERVER_IP',       '127.0.0.1')
+    ,@('LLAMA_CPP_SERVER_PORT',     '3180')
+    ,@('LLAMA_CPP_SERVER_API_KEY',  'sk-jb-11223355')
+    ,@('LLAMA_CPP_SERVER_CTX_SIZE', '<NONE>')
+    ,@('LLAMA_CPP_SERVER_MODEL',    'DavidAU/Qwen3.8-27B-Cold-Fusion-GAIN-V1.1-NM-DAU-NEO-MAX-MTP-GGUF:Q6_K')         
+    ,@('LLM_LLAMA_MODELS',          'dummy')
+    ,@('LLM_FLM_MODELS',            'dummy')
 )
 
 $Delete = $args -contains '--delete'
@@ -100,11 +95,26 @@ if ($Delete) {
             Sort-Object -Unique
     )
     $ModelList = [string]::Join(',', $ModelIdentifiers) 
-    Set-Item -Path "Env:LLM_MODELS" -Value $ModelList -ErrorAction Stop
+    Set-Item -Path "Env:LLM_LLAMA_MODELS" -Value $ModelList -ErrorAction Stop
    
     if ($Global) {
-        [Environment]::SetEnvironmentVariable('LLM_MODELS', $ModelList, 'User')
+        [Environment]::SetEnvironmentVariable('LLM_LLAMA_MODELS', $ModelList, 'User')
     }
+
+    $ModelIdentifiers = @(
+        Get-ChildItem -LiteralPath $env:FLM_MODEL_PATH -Directory -ErrorAction Stop |
+            ForEach-Object {
+                $_.Name
+            } |
+            Sort-Object -Unique
+    )
+    $ModelList = [string]::Join(',', $ModelIdentifiers) 
+    Set-Item -Path "Env:LLM_FLM_MODELS" -Value $ModelList -ErrorAction Stop
+   
+    if ($Global) {
+        [Environment]::SetEnvironmentVariable('LLM_FLM_MODELS', $ModelList, 'User')
+    }
+
 }
 """
 

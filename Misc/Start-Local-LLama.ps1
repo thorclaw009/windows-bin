@@ -1,6 +1,8 @@
 param(
     [ValidateSet('start', 'stop')]
-    [string]$Action = 'start'
+    [string]$Action = 'start',
+    [ValidateSet('llama', 'flm')]
+    [string]$Command = 'llama'
 )
 
 $processStatePath = Join-Path $PSScriptRoot 'Start-Local-LLama.process.json'
@@ -48,19 +50,19 @@ function Get-TrackedLlamaProcess {
 if ($Action -eq 'stop') {
     $trackedProcess = Get-TrackedLlamaProcess
     if ($null -eq $trackedProcess) {
-        Write-Output 'No llama process started by this script is running.'
+        Write-Output 'No server process started by this script is running.'
         return
     }
 
     Stop-Process -Id $trackedProcess.Id -Force -ErrorAction Stop
     Remove-Item -LiteralPath $processStatePath
-    Write-Output "Stopped llama process (PID $($trackedProcess.Id))."
+    Write-Output "Stopped server process (PID $($trackedProcess.Id))."
     return
 }
 
 $existingProcess = Get-TrackedLlamaProcess
 if ($null -ne $existingProcess) {
-    throw "A llama process started by this script is already running (PID $($existingProcess.Id)). Run this script with 'stop' first."
+    throw "A server process started by this script is already running (PID $($existingProcess.Id)). Run this script with 'stop' first."
 }
 
 $arguments = [System.Collections.Generic.List[string]]::new()
@@ -81,14 +83,34 @@ function Add-OptionalArgument {
     $Arguments.Add($Value)
 }
 
-Add-OptionalArgument $arguments '-hf' $env:LLAMA_CPP_SERVER_MODEL
+$executable = $Command
+if ($Command -eq 'flm') {
+    $arguments.Add('qwen4-dflash2:35b-a3b')
+}
+else {
+    Add-OptionalArgument $arguments '-hf' $env:LLAMA_CPP_SERVER_MODEL
+}
+
 $arguments.Add('--host')
 $arguments.Add('0.0.0.0')
-Add-OptionalArgument $arguments '--api_key' $env:LLAMA_CPP_SERVER_API_KEY
+
+if ($Command -eq 'llama') {
+    Add-OptionalArgument $arguments '--api_key' $env:LLAMA_CPP_SERVER_API_KEY
+}
+
 Add-OptionalArgument $arguments '--port' $env:LLAMA_CPP_SERVER_PORT
-Add-OptionalArgument $arguments '--ctx-size' $env:LLAMA_CPP_SERVER_CTX_SIZE
-$arguments.Add('--tools')
-$arguments.Add('all')
+
+if ($Command -eq 'llama') {
+    Add-OptionalArgument $arguments '--ctx-size' $env:LLAMA_CPP_SERVER_CTX_SIZE
+} else {
+    if ($Command -eq 'flm') {
+        Add-OptionalArgument $arguments '--ctx-len' $env:LLAMA_CPP_SERVER_CTX_SIZE
+    }
+}
+
+if ($Command -eq 'llama') {
+    $arguments.Add('--tools all')
+}
 
 function ConvertTo-WindowsArgument {
     param([string]$Value)
@@ -98,12 +120,17 @@ function ConvertTo-WindowsArgument {
     return '"' + $escaped + '"'
 }
 
-$llamaCommand = Get-Command llama -CommandType Application -ErrorAction Stop | Select-Object -First 1
+
+$serverCommand = Get-Command $executable -CommandType Application -ErrorAction Stop | Select-Object -First 1
+
 $commandLineArguments = ($arguments | ForEach-Object { ConvertTo-WindowsArgument $_ }) -join ' '
-$serverProcess = Start-Process -FilePath $llamaCommand.Source -ArgumentList $commandLineArguments -NoNewWindow -PassThru -ErrorAction Stop
+
+Write-Output "Starting $Command server process with command: $($serverCommand.Source) $commandLineArguments"
+
+$serverProcess = Start-Process -FilePath $serverCommand.Source -ArgumentList $commandLineArguments -NoNewWindow -PassThru -ErrorAction Stop
 $serverState = @{
     ProcessId = $serverProcess.Id
     StartTimeUtcTicks = $serverProcess.StartTime.ToUniversalTime().Ticks
 }
 $serverState | ConvertTo-Json -Compress | Set-Content -LiteralPath $processStatePath -Encoding Ascii
-Write-Output "Started llama process (PID $($serverProcess.Id)). Run this script with 'stop' to stop it."
+Write-Output "Started $Command process (PID $($serverProcess.Id)). Run this script with 'stop' to stop it."
